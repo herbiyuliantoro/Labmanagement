@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lab Scheduler — Calendar + Roster</title>
+<style>
+  :root{--bg:#0b1220;--panel:#10192b;--muted:#a6b0c3;--text:#e6eefc;--accent:#0ea5e9;--line:#1c2945;--slot:#0e1627;--booking:#22c55e;--clean:#3b82f6;--calib:#f59e0b;--maint:#ef4444}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:12px 16px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0f172a,#0b1220)} h1{font-size:18px;margin:0}
+  .wrap{max-width:1180px;margin:0 auto;padding:12px}
+  select,input,button{padding:10px;border-radius:10px;border:1px solid #213253;background:#0e1627;color:var(--text)}
+  .btn{background:var(--accent);border-color:transparent;color:#001824;font-weight:700;cursor:pointer}
+  .btn-outline{background:transparent;border-color:#29466f;color:#cfe9ff;cursor:pointer}
+  .tabs{display:flex;gap:8px;margin:10px 0}
+  .tab{padding:8px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:#0e1627}
+  .tab.active{background:var(--accent);color:#001824;border-color:transparent}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:10px}
+
+  .controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:8px 0}
+  .row{display:flex;gap:8px} .row>*{flex:1}
+  .legend{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;margin:8px 0}
+  .dot{width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:6px}
+
+  .cal{display:grid;grid-template-columns:60px repeat(7,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .cal-dayhead{background:#0e1627;border-left:1px solid var(--line);padding:8px;font-size:12px}
+  .cal-timecol{background:#0e1627}
+  .timecell{height:48px;border-top:1px dashed #223455;padding:4px 6px;font-size:11px;color:var(--muted)}
+  .gridcell{position:relative;height:48px;border-top:1px solid #142038;border-left:1px solid #142038;background:var(--slot)}
+  .event{position:absolute;left:4px;right:4px;border-radius:8px;padding:6px 8px;font-size:12px;line-height:1.2;color:#001111;overflow:hidden}
+  .event.small{font-size:11px}
+  .event.booking{background:var(--booking)} .event.clean{background:var(--clean)} .event.calib{background:var(--calib)} .event.maint{background:var(--maint)}
+
+  dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);padding:12px;width:min(560px,92vw)} dialog::backdrop{background:rgba(0,0,0,.6)}
+  table{width:100%;border-collapse:collapse} th,td{border-bottom:1px solid var(--line);padding:8px;font-size:13px}
+</style>
+</head>
+<body>
+<header><h1>Lab Scheduler — Calendar + Roster</h1></header>
+<div class="wrap">
+  <div class="tabs">
+    <div id="tabCal" class="tab active">Calendar</div>
+    <div id="tabRoster" class="tab">Roster</div>
+  </div>
+
+  <!-- CALENDAR VIEW -->
+  <div id="viewCal">
+    <div class="controls">
+      <input id="weekStart" type="date" />
+      <select id="instrument"></select>
+      <div class="row">
+        <button id="prev" class="btn-outline">◀︎ Prev</button>
+        <button id="today" class="btn-outline">Today</button>
+        <button id="next" class="btn-outline">Next ▶︎</button>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--booking)"></i>Booking</span>
+      <span><i class="dot" style="background:var(--clean)"></i>Cleaning</span>
+      <span><i class="dot" style="background:var(--calib)"></i>Calibration</span>
+      <span><i class="dot" style="background:var(--maint)"></i>Maintenance</span>
+    </div>
+    <div class="card">
+      <div id="weekLabel" class="muted" style="margin:6px 4px 10px"></div>
+      <div id="calendar" class="cal"></div>
+    </div>
+  </div>
+
+  <!-- ROSTER VIEW -->
+  <div id="viewRoster" style="display:none">
+    <div class="card">
+      <h3 style="margin:0 0 8px">Weekly Roster</h3>
+      <form id="frmRoster" class="row" style="flex-wrap:wrap">
+        <select id="r_weekday">
+          <option>Mon</option><option>Tue</option><option>Wed</option><option>Thu</option><option>Fri</option><option>Sat</option><option>Sun</option>
+        </select>
+        <input id="r_start" type="time" step="60" value="09:00"/>
+        <input id="r_end" type="time" step="60" value="10:00"/>
+        <select id="r_inst"></select>
+        <select id="r_type">
+          <option>Cleaning</option><option>Calibration</option><option>Maintenance</option>
+        </select>
+        <input id="r_name" placeholder="Assignee name"/>
+        <input id="r_email" placeholder="email@example.com"/>
+        <label class="row" style="align-items:center;gap:6px;flex:0 0 auto"><input id="r_active" type="checkbox" checked /> Active</label>
+        <input id="r_startdate" type="date"/>
+        <input id="r_enddate" type="date"/>
+        <button id="r_save" class="btn" type="button">Save Roster Line</button>
+      </form>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h3 style="margin:0">Roster Lines</h3>
+        <div class="row" style="flex:0 0 auto">
+          <input id="genWeek" type="date"/>
+          <button id="btnGenWeek" class="btn" type="button">Generate Week → Schedule</button>
+        </div>
+      </div>
+      <table id="tblRoster"><thead>
+        <tr><th>Weekday</th><th>Time</th><th>Instrument</th><th>Type</th><th>Assignee</th><th>Email</th><th>Active</th><th></th></tr>
+      </thead><tbody></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- Dialog for event create/edit -->
+<dialog id="dlg">
+  <form method="dialog">
+    <h3 id="dlgTitle" style="margin:0 0 8px">New entry</h3>
+    <div class="row">
+      <input id="f_date" type="date" required />
+      <select id="f_inst" required></select>
+    </div>
+    <div class="row">
+      <input id="f_start" type="time" step="60" required />
+      <input id="f_end" type="time" step="60" required />
+    </div>
+    <div class="row">
+      <select id="f_type" required></select>
+      <input id="f_owner" placeholder="PIC name" required />
+    </div>
+    <div class="row">
+      <input id="f_email" placeholder="PIC email (for notifications)" />
+      <input id="f_sample" placeholder="Sample / experiment (optional)" />
+    </div>
+    <div class="row">
+      <input id="f_notes" placeholder="Notes (optional)" />
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="btnCreate">Save</button>
+      <button class="btn-outline" value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  const API = 'https://script.google.com/macros/s/AKfycbz_HnleX-PN65Xuwtb1CheDCwg5oUz1waTsSZoq7NygJW_BMiZbbom_22aWBJjOG8z1/exec';
+  const DAY_START = 7, DAY_END = 19;
+  const $ = (id)=>document.getElementById(id);
+  const esc = (s)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+  const todayISO = ()=> new Date().toLocaleDateString('en-CA');
+  const addDays=(iso,d)=>{const x=new Date(iso+'T00:00');x.setDate(x.getDate()+d);return x.toLocaleDateString('en-CA');}
+  const startOfWeek=(iso)=>{const x=new Date(iso+'T00:00');const dow=(x.getDay()+6)%7;x.setDate(x.getDate()-dow);return x.toLocaleDateString('en-CA');}
+  const toMin=(t)=>{const [h,m]=String(t).split(':').map(Number);return h*60+m;}
+  const typeClass=(t)=>({Booking:'booking',Cleaning:'clean',Calibration:'calib',Maintenance:'maint'}[t]||'booking');
+
+  let meta={instruments:[],types:[]};
+  let weekStart = startOfWeek(todayISO());
+  let currentInst = '';
+  let weekItems=[]; let editId='';
+  let roster=[]; let rosterEditId='';
+
+  // Tabs
+  function showTab(which){
+    $('viewCal').style.display = (which==='cal')?'':'none';
+    $('viewRoster').style.display = (which==='roster')?'':'none';
+    $('tabCal').classList.toggle('active', which==='cal');
+    $('tabRoster').classList.toggle('active', which==='roster');
+  }
+  $('tabCal').onclick=()=>showTab('cal');
+  $('tabRoster').onclick=()=>{ showTab('roster'); loadRoster(); };
+
+  // Meta
+  async function loadMeta(){
+    const j = await fetch(`${API}?action=meta&_=${Date.now()}`).then(r=>r.json());
+    if(!j.ok) throw new Error(j.error||'meta failed');
+    meta = j.meta; meta.types = meta.types||['Booking','Cleaning','Calibration','Maintenance'];
+    $('instrument').innerHTML = ['(Instrumentation)',...meta.instruments].map(v=>`<option value="${v==='(All)'?'':esc(v)}">${esc(v)}</option>`).join('');
+    $('f_inst').innerHTML = meta.instruments.map(v=>`<option>${esc(v)}</option>`).join('');
+    $('r_inst').innerHTML = meta.instruments.map(v=>`<option>${esc(v)}</option>`).join('');
+    $('f_type').innerHTML = meta.types.map(v=>`<option>${esc(v)}</option>`).join('');
+  }
+
+  // Calendar grid
+  function labelWeek(){
+    const days = Array.from({length:7},(_,i)=>addDays(weekStart,i));
+    const fmt=(d)=> new Date(d+'T00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+    $('weekLabel').textContent = `${fmt(days[0])} – ${fmt(days[6])}${currentInst?` · ${currentInst}`:' · All instruments'}`;
+    return days;
+  }
+  function buildEmptyGrid(){
+    const cal = $('calendar'); cal.innerHTML='';
+    const timeHead = document.createElement('div'); timeHead.className='cal-dayhead'; cal.appendChild(timeHead);
+    const days = labelWeek();
+    for(const d of days){
+      const h=document.createElement('div');h.className='cal-dayhead';
+      const dt=new Date(d+'T00:00'); h.innerHTML=`<strong>${dt.toLocaleDateString(undefined,{weekday:'short'})}</strong><br><span class="muted" style="font-size:11px">${dt.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span>`; cal.appendChild(h);
+    }
+    for(let hour=DAY_START;hour<=DAY_END-1;hour++){
+      const tcol=document.createElement('div'); tcol.className='cal-timecol';
+      const tc=document.createElement('div'); tc.className='timecell'; tc.textContent=`${String(hour).padStart(2,'0')}:00`;
+      tcol.appendChild(tc); cal.appendChild(tcol);
+      for(let d=0; d<7; d++){
+        const cell=document.createElement('div'); cell.className='gridcell'; cell.dataset.dayOffset=d; cell.dataset.hour=hour; cell.addEventListener('dblclick',onCellDblClick); cal.appendChild(cell);
+      }
+    }
+  }
+  function renderEvents(){
+    const cal=$('calendar'); const cells=[...cal.querySelectorAll('.gridcell')]; const days=Array.from({length:7},(_,i)=>addDays(weekStart,i));
+    const items = weekItems.filter(it=>!currentInst || it.instrument===currentInst);
+    for(const it of items){
+      const di = days.indexOf(it.date); if(di<0) continue;
+      const startMin=toMin(it.start_time), endMin=toMin(it.end_time), dur=Math.max(30,endMin-startMin);
+      const topPct=((startMin-7*60)/((DAY_END-DAY_START)*60))*100; const hPct=(dur/((DAY_END-DAY_START)*60))*100;
+      const colCells=cells.filter(c=>Number(c.dataset.dayOffset)===di); const first=colCells[0]; if(!first) continue;
+      const ev=document.createElement('div'); ev.className=`event ${typeClass(it.type)} ${dur<45?'small':''}`; ev.style.top=Math.max(0,Math.min(100,topPct))+'%'; ev.style.height=Math.max(6,Math.min(100,hPct))+'%'; ev.style.position='absolute'; ev.style.zIndex=2;
+      ev.innerHTML = `<strong>${esc(it.start_time)}–${esc(it.end_time)}</strong> ${esc(it.instrument)}<br><small>${esc(it.type)} • ${esc(it.owner||'-')} • ${esc(it.sample||'-')}</small>`;
+      ev.title = `${it.type} | ${it.owner||'-'} | ${it.sample||''} | ${it.notes||''}`;
+      ev.onclick=()=>openDialogEdit(it);
+      first.parentElement.appendChild(ev);
+    }
+  }
+
+  async function loadWeek(){
+    const days=Array.from({length:7},(_,i)=>addDays(weekStart,i));
+    const res = await Promise.all(days.map(d=>fetch(`${API}?action=read&date=${encodeURIComponent(d)}&_=${Date.now()}`).then(r=>r.json()).catch(()=>({ok:false,items:[]}))));
+    weekItems = res.filter(x=>x.ok).flatMap(x=>x.items||[]);
+    buildEmptyGrid(); renderEvents();
+  }
+
+  // Dialog create/edit
+  function openDialogNew(dateISO, hour){
+    editId=''; $('dlgTitle').textContent='New entry';
+    $('f_date').value=dateISO; $('f_start').value=`${String(hour).padStart(2,'0')}:00`; $('f_end').value=`${String(Math.min(hour+1,23)).padStart(2,'0')}:00`;
+    $('f_inst').value = currentInst || (meta.instruments[0]||''); $('f_type').value = meta.types[0]||'Booking';
+    $('f_owner').value=''; $('f_email').value=''; $('f_sample').value=''; $('f_notes').value=''; $('dlg').showModal();
+  }
+  function openDialogEdit(it){
+    editId=it.id; $('dlgTitle').textContent='Edit entry'; $('f_date').value=it.date; $('f_start').value=it.start_time; $('f_end').value=it.end_time; $('f_inst').value=it.instrument; $('f_type').value=it.type; $('f_owner').value=it.owner||''; $('f_email').value=it.owner_email||''; $('f_sample').value=it.sample||''; $('f_notes').value=it.notes||''; $('dlg').showModal();
+  }
+  function onCellDblClick(e){ const d=Number(e.currentTarget.dataset.dayOffset); const h=Number(e.currentTarget.dataset.hour); openDialogNew(addDays(weekStart,d), h); }
+
+  async function submitDialog(e){
+    e.preventDefault();
+    const rec={ date:$('f_date').value, start_time:$('f_start').value, end_time:$('f_end').value, instrument:$('f_inst').value, type:$('f_type').value, owner:$('f_owner').value.trim(), owner_email:$('f_email').value.trim(), sample:$('f_sample').value.trim(), notes:$('f_notes').value.trim(), status:'active' };
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(rec.date)) return alert('Date must be YYYY-MM-DD');
+    if(!rec.start_time || !rec.end_time) return alert('Enter time');
+    if(toMin(rec.end_time)<=toMin(rec.start_time)) return alert('End after start');
+    if(!rec.instrument) return alert('Choose instrument'); if(!rec.type) return alert('Choose type'); if(!rec.owner) return alert('Enter PIC');
+    const body = editId? {action:'update', record:{...rec, id:editId}} : {action:'create', record:rec};
+    try{ const j=await fetch(API,{method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)}).then(r=>r.json()); if(!j.ok) throw new Error(j.error||'save failed'); $('dlg').close(); await loadWeek(); }catch(err){ alert(err.message||'Network error'); }
+  }
+
+  // Roster
+  async function loadRoster(){
+    const j = await fetch(`${API}?action=roster.read&_=${Date.now()}`).then(r=>r.json()); if(!j.ok) return alert(j.error||'roster failed'); roster=j.items||[]; renderRoster();
+  }
+  function renderRoster(){
+    const tb=$('tblRoster').querySelector('tbody'); tb.innerHTML='';
+    for(const r of roster){
+      const tr=document.createElement('tr'); tr.innerHTML = `
+        <td>${esc(r.weekday)}</td>
+        <td>${esc(r.start_time)}–${esc(r.end_time)}</td>
+        <td>${esc(r.instrument)}</td>
+        <td>${esc(r.type)}</td>
+        <td>${esc(r.assignee_name||'-')}</td>
+        <td>${esc(r.assignee_email||'-')}</td>
+        <td>${r.active?'✔':''}</td>
+        <td><button class="btn-outline" data-id="${esc(r.id)}">Edit</button> <button class="btn-outline" data-del="${esc(r.id)}">Delete</button></td>`;
+      tb.appendChild(tr);
+    }
+    tb.querySelectorAll('button[data-id]').forEach(b=> b.onclick=()=>{
+      const r=roster.find(x=>x.id===b.dataset.id); if(!r) return;
+      rosterEditId=r.id; $('r_weekday').value=r.weekday; $('r_start').value=r.start_time; $('r_end').value=r.end_time; $('r_inst').value=r.instrument; $('r_type').value=r.type; $('r_name').value=r.assignee_name||''; $('r_email').value=r.assignee_email||''; $('r_active').checked=!!r.active; $('r_startdate').value=r.start_date||''; $('r_enddate').value=r.end_date||'';
+      window.scrollTo({top:0,behavior:'smooth'});
+    });
+    tb.querySelectorAll('button[data-del]').forEach(b=> b.onclick=async()=>{ if(!confirm('Deactivate this roster line?')) return; const j=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'roster.delete', id:b.dataset.del})}).then(r=>r.json()); if(!j.ok) return alert(j.error||'delete failed'); loadRoster(); });
+  }
+  $('r_save').onclick = async ()=>{
+    const rec={ id: rosterEditId||undefined, weekday:$('r_weekday').value, start_time:$('r_start').value, end_time:$('r_end').value, instrument:$('r_inst').value, type:$('r_type').value, assignee_name:$('r_name').value.trim(), assignee_email:$('r_email').value.trim(), active:$('r_active').checked, start_date:$('r_startdate').value, end_date:$('r_enddate').value };
+    const j=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'roster.upsert', record:rec})}).then(r=>r.json()); if(!j.ok) return alert(j.error||'save failed'); rosterEditId=''; $('frmRoster').reset(); $('r_active').checked=true; loadRoster();
+  };
+  $('btnGenWeek').onclick = async ()=>{
+    const ws = $('genWeek').value || startOfWeek(todayISO());
+    const j=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'generate.from.roster', week_start: ws})}).then(r=>r.json()); if(!j.ok) return alert(j.error||'generate failed'); alert('Created '+(j.ids||[]).length+' schedule items for week '+ws); weekStart = startOfWeek(ws); $('weekStart').value=weekStart; showTab('cal'); await loadWeek();
+  };
+
+  // Wiring
+  $('btnCreate').addEventListener('click', submitDialog);
+  $('instrument').addEventListener('change', e=>{ currentInst=e.target.value; loadWeek(); });
+  $('weekStart').addEventListener('change', e=>{ weekStart=startOfWeek(e.target.value); e.target.value=weekStart; loadWeek(); });
+  $('today').addEventListener('click', ()=>{ weekStart=startOfWeek(todayISO()); $('weekStart').value=weekStart; loadWeek(); });
+  $('prev').addEventListener('click', ()=>{ weekStart=addDays(weekStart,-7); $('weekStart').value=weekStart; loadWeek(); });
+  $('next').addEventListener('click', ()=>{ weekStart=addDays(weekStart,7); $('weekStart').value=weekStart; loadWeek(); });
+
+  // Boot
+  (async()=>{ $('weekStart').value=weekStart; await loadMeta(); await loadWeek(); $('genWeek').value = startOfWeek(todayISO()); })();
+</script>
+</body>
+</html>
